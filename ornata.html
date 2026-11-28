@@ -72,6 +72,8 @@
   <div class="row">
     <button class="primary" id="connect">Connect keyboard</button>
     <button id="probe" disabled>Test connection</button>
+    <button id="scan">Scan Razer devices</button>
+    <button id="scanAll">Scan all devices</button>
   </div>
 
   <div class="color-wrap">
@@ -224,6 +226,19 @@ $('probe').onclick = async () => {
   enableControls(ok);
   $('probe').disabled = false;
 };
+
+async function scan(filters, label) {
+  if (!('hid' in navigator)) { log('WebHID is missing in this browser'); return; }
+  try {
+    const list = await navigator.hid.requestDevice({ filters });
+    log(label + ': ' + list.length + ' device(s)');
+    list.forEach(d => log('- ' + (d.productName || 'unnamed') + ' vid ' + d.vendorId.toString(16) + ' pid ' + d.productId.toString(16) + ': ' +
+      (d.collections.map(c => c.usagePage.toString(16) + ':' + c.usage.toString(16) + ' feat=' + c.featureReports.length).join(', ') || 'no usable collections')));
+  } catch (e) { log(label + ' error: ' + e.message); }
+}
+$('scan').onclick = () => scan([{ vendorId: VID }], 'Razer scan');
+$('scanAll').onclick = () => scan([], 'Full scan');
+log('env: secure=' + isSecureContext + ' WebHID=' + ('hid' in navigator) + ' framed=' + (window.top !== window) + '\n' + navigator.userAgent);
 
 document.querySelectorAll('[data-fx]').forEach(btn => {
   btn.onclick = async () => {
