@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ornata V3 X lighting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080a14; --glass: rgba(255,255,255,.06); --edge: rgba(255,255,255,.14);
+    --text: #e8ecff; --dim: #8b93b8; --cyan: #22d3ee; --violet: #8b5cf6; --glow: #22d3ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font: 15px/1.5 "Sora", system-ui, sans-serif; display: grid; place-items: center; padding: 24px;
+    overflow-x: hidden;
+  }
+  .orb { position: fixed; border-radius: 50%; filter: blur(90px); opacity: .55; z-index: 0; pointer-events: none; }
+  .orb.a { width: 420px; height: 420px; background: var(--cyan); top: -120px; left: -100px; animation: drift 18s ease-in-out infinite alternate; }
+  .orb.b { width: 480px; height: 480px; background: var(--violet); bottom: -160px; right: -120px; animation: drift 22s ease-in-out infinite alternate-reverse; }
+  .orb.live { width: 360px; height: 360px; background: var(--glow); top: 50%; left: 50%; translate: -50% -50%; opacity: .22; transition: background .25s; }
+  @keyframes drift { to { transform: translate(60px, 40px) scale(1.15); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+
+  main {
+    position: relative; z-index: 1; width: min(560px, 100%);
+    background: var(--glass); border: 1px solid var(--edge); border-radius: 22px;
+    backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    padding: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--dim); margin: 0 0 22px; font-size: 13px; }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 13px; color: var(--dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #55597a; }
+  .dot.on { background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+  .dot.err { background: #fb7185; }
+
+  button {
+    font: inherit; color: var(--text); background: rgba(255,255,255,.07); border: 1px solid var(--edge);
+    border-radius: 12px; padding: 10px 16px; cursor: pointer; transition: background .15s, transform .1s, border-color .15s;
+  }
+  button:hover:not(:disabled) { background: rgba(255,255,255,.13); border-color: rgba(255,255,255,.28); }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.primary { background: linear-gradient(135deg, var(--cyan), var(--violet)); border: 0; color: #060812; font-weight: 600; }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; align-items: center; }
+  .color-wrap { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  input[type=color] { width: 64px; height: 44px; border: 1px solid var(--edge); border-radius: 12px; background: none; padding: 3px; cursor: pointer; }
+  .hex { font-family: "JetBrains Mono", ui-monospace, monospace; color: var(--dim); }
+  .effects { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+
+  pre#log {
+    margin: 0; max-height: 190px; overflow: auto; background: rgba(0,0,0,.35); border: 1px solid var(--edge);
+    border-radius: 12px; padding: 12px; font: 12px/1.5 "JetBrains Mono", ui-monospace, monospace; color: #b6bde0; white-space: pre-wrap; word-break: break-all;
+  }
+  .note { font-size: 12px; color: var(--dim); margin: 14px 0 0; }
+</style>
+</head>
+<body>
+<div class="orb a"></div><div class="orb b"></div><div class="orb live" id="liveOrb"></div>
+
+<main>
+  <h1>Ornata V3 X lighting</h1>
+  <p class="sub">Talks to the keyboard directly over USB. No Synapse needed. Close Synapse first if it is running.</p>
+
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Not connected</span></div>
+
+  <div class="row">
+    <button class="primary" id="connect">Connect keyboard</button>
+    <button id="probe" disabled>Test connection</button>
+  </div>
+
+  <div class="color-wrap">
+    <input type="color" id="color" value="#22d3ee" aria-label="Keyboard color">
+    <span class="hex" id="hex">#22d3ee</span>
+  </div>
+
+  <div class="effects">
+    <button data-fx="static" disabled>Static color</button>
+    <button data-fx="breathing" disabled>Breathing</button>
+    <button data-fx="spectrum" disabled>Spectrum</button>
+    <button data-fx="wave1" disabled>Wave left</button>
+    <button data-fx="wave2" disabled>Wave right</button>
+    <button data-fx="off" disabled>Lights off</button>
+  </div>
+
+  <pre id="log">Waiting. Click "Connect keyboard" and tick every Razer entry in the list.</pre>
+  <p class="note">Use Chrome, Edge or Opera on a PC. The log shows each packet and the keyboard's reply.</p>
+</main>
+
+<script>
+const VID = 0x1532;
+const PIDS = [0x02A2, 0x0294];          // Ornata V3 X (both known IDs)
+const TRANSACTION_ID = 0x1F;            // value OpenRazer uses for this keyboard
+const VARSTORE = 0x01, BACKLIGHT_LED = 0x05;
+const WAIT_MS = 70;
+
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+let candidates = [];   // opened HID interfaces that expose a feature report
+let control = null;    // the one that answers Razer commands
+
+const log = t => { logEl.textContent += '\n' + t; logEl.scrollTop = logEl.scrollHeight; };
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(' ');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function setStatus(text, state) {
+  $('statusText').textContent = text;
+  $('dot').className = 'dot ' + (state || '');
+}
+function enableControls(on) {
+  document.querySelectorAll('[data-fx], #probe').forEach(b => b.disabled = !on);
+}
+
+// Build a 90-byte Razer report (layout from OpenRazer's razer_report struct)
+function buildReport(cls, cmd, args) {
+  const r = new Uint8Array(90);
+  r[0] = 0x00;                 // status
+  r[1] = TRANSACTION_ID;
+  r[2] = 0; r[3] = 0;          // remaining packets
+  r[4] = 0;                    // protocol type
+  r[5] = args.length;          // data size
+  r[6] = cls;
+  r[7] = cmd;
+  args.forEach((v, i) => r[8 + i] = v);
+  let crc = 0;
+  for (let i = 2; i < 88; i++) crc ^= r[i];   // XOR of bytes 2..87
+  r[88] = crc;
+  return r;
+}
+
+const STATUS = { 1: 'busy', 2: 'ok', 3: 'failed', 4: 'timeout', 5: 'not supported' };
+
+async function sendTo(dev, report) {
+  await dev.sendFeatureReport(0, report);
+  await sleep(WAIT_MS);
+  const resp = await dev.receiveFeatureReport(0);
+  return new Uint8Array(resp.buffer);
+}
+
+async function send(cls, cmd, args) {
+  if (!control) throw new Error('No control interface yet. Click "Test connection".');
+  const report = buildReport(cls, cmd, args);
+  log('> ' + hex(report.slice(0, 16)) + ' ...');
+  const resp = await sendTo(control, report);
+  log('< ' + hex(resp.slice(0, 16)) + ' ... (' + (STATUS[resp[0]] || 'status ' + resp[0]) + ')');
+  return resp;
+}
+
+const effects = {
+  off:       ()      => send(0x0F, 0x02, [VARSTORE, BACKLIGHT_LED, 0x00]),
+  static:    (r,g,b) => send(0x0F, 0x02, [VARSTORE, BACKLIGHT_LED, 0x01, 0, 0, 0x01, r, g, b]),
+  breathing: (r,g,b) => send(0x0F, 0x02, [VARSTORE, BACKLIGHT_LED, 0x02, 0x01, 0, 0x01, r, g, b]),
+  spectrum:  ()      => send(0x0F, 0x02, [VARSTORE, BACKLIGHT_LED, 0x03]),
+  wave1:     ()      => send(0x0F, 0x02, [VARSTORE, BACKLIGHT_LED, 0x04, 0x01, 0x28]),
+  wave2:     ()      => send(0x0F, 0x02, [VARSTORE, BACKLIGHT_LED, 0x04, 0x02, 0x28]),
+};
+
+function currentRGB() {
+  const n = parseInt($('color').value.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// Find which interface speaks the Razer protocol by asking for the firmware version
+async function findControl() {
+  control = null;
+  const probe = buildReport(0x00, 0x81, [0, 0]);
+  for (const dev of candidates) {
+    try {
+      const resp = await sendTo(dev, probe);
+      log(`interface ${dev.productId.toString(16)} -> reply ${hex(resp.slice(0, 10))}`);
+      if (resp[6] === 0x00 && resp[7] === 0x81 && (resp[0] === 2 || resp[0] === 1)) {
+        control = dev;
+        log(`Control interface found. Firmware ${resp[8]}.${resp[9]}`);
+        return true;
+      }
+    } catch (e) {
+      log('interface skipped: ' + e.message);
+    }
+  }
+  return false;
+}
+
+$('connect').onclick = async () => {
+  if (!('hid' in navigator)) {
+    setStatus('This browser has no WebHID. Use Chrome, Edge or Opera.', 'err');
+    return;
+  }
+  try {
+    const filters = PIDS.map(productId => ({ vendorId: VID, productId }));
+    const picked = await navigator.hid.requestDevice({ filters });
+    if (!picked.length) { setStatus('Nothing selected', 'err'); return; }
+
+    candidates = [];
+    for (const dev of picked) {
+      const hasFeature = dev.collections.some(c => c.featureReports && c.featureReports.length);
+      log(`found ${dev.productName} (pid ${dev.productId.toString(16)}), collections: ` +
+          dev.collections.map(c => `usage ${c.usagePage.toString(16)}:${c.usage.toString(16)} feat=${c.featureReports.length}`).join(', '));
+      if (!hasFeature) continue;
+      try { if (!dev.opened) await dev.open(); candidates.push(dev); }
+      catch (e) { log('could not open one interface: ' + e.message); }
+    }
+    if (!candidates.length) {
+      setStatus('No usable interface. See log.', 'err');
+      log('None of the selected interfaces exposes a feature report the browser lets us open.');
+      return;
+    }
+    const ok = await findControl();
+    if (ok) { setStatus('Connected: ' + picked[0].productName, 'on'); enableControls(true); }
+    else { setStatus('Connected, but no interface answered. See log.', 'err'); $('probe').disabled = false; }
+  } catch (e) {
+    setStatus('Connect failed: ' + e.message, 'err');
+    log('error: ' + e.message);
+  }
+};
+
+$('probe').onclick = async () => {
+  const ok = await findControl();
+  setStatus(ok ? 'Control interface responding' : 'No interface answered', ok ? 'on' : 'err');
+  enableControls(ok);
+  $('probe').disabled = false;
+};
+
+document.querySelectorAll('[data-fx]').forEach(btn => {
+  btn.onclick = async () => {
+    try { await effects[btn.dataset.fx](...currentRGB()); }
+    catch (e) { setStatus('Send failed: ' + e.message, 'err'); log('error: ' + e.message); }
+  };
+});
+
+$('color').oninput = async e => {
+  const v = e.target.value;
+  $('hex').textContent = v;
+  document.documentElement.style.setProperty('--glow', v);
+  if (control) { try { await effects.static(...currentRGB()); } catch (err) { log('error: ' + err.message); } }
+};
+
+navigator.hid && navigator.hid.addEventListener('disconnect', () => {
+  control = null; candidates = []; enableControls(false); setStatus('Keyboard unplugged', 'err');
+});
+</script>
+</body>
+</html>
